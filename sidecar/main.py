@@ -142,15 +142,16 @@ class WhisperDropSidecar:
             send({"status": "error", "message": str(e)})
 
     def handle_start_recording(self):
-        if self.recorder is None:
-            self._init_recorder()
+        # Apply changes between recordings without replacing an active recorder.
+        self._init_recorder()
+        recorder = self.recorder
 
         self._done_sent.clear()
 
         def record_and_transcribe():
             try:
                 send({"status": "recording_started"})
-                audio = self.recorder.record_until_silence()
+                audio = recorder.record_until_silence()
                 self._transcribe_and_finish(audio)
             except Exception as e:
                 if not self._done_sent.is_set():
@@ -171,7 +172,6 @@ class WhisperDropSidecar:
     def handle_set_config(self, config: dict):
         old_mode = self.config.get("mode")
         old_model = self.config.get("model")
-        old_device = self.config.get("input_device")
         old_vocab = self.config.get("custom_vocabulary")
 
         self.config.update(config)
@@ -179,16 +179,12 @@ class WhisperDropSidecar:
         new_mode = self.config.get("mode")
         new_model = self.config.get("model")
         new_vocab = self.config.get("custom_vocabulary")
-        new_device = self.config.get("input_device")
 
         need_reload = new_mode != old_mode or new_model != old_model or new_vocab != old_vocab
 
         if need_reload:
             with self._transcriber_lock:
                 self.transcriber = None
-
-        if new_device != old_device:
-            self.recorder = None
 
         send({"status": "config_updated", "model": new_model})
 
